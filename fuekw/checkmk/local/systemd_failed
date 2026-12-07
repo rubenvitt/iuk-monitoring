@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Checkmk local check: failed systemd units. Replaces the agent's systemd section, which would cost
+# about 85 % of the data volume the FüKw sends (measured 2026-12-07: 29 KB of 34 KB per run).
+failed=$(systemctl list-units --state=failed --no-legend --plain | awk '{print $1}' | paste -sd, -)
+if [ -z "$failed" ]; then
+    echo '0 "Systemd failed units" failed=0 Keine fehlgeschlagenen Units'
+else
+    echo "2 \"Systemd failed units\" failed=$(tr ',' '\n' <<<"$failed" | wc -l) Fehlgeschlagen: $failed"
+fi

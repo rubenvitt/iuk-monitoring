@@ -1,0 +1,9 @@
+[Unit]
+Description=Checkmk-Daten alle 5 Minuten senden
+
+[Timer]
+OnCalendar=*:0/5
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target
