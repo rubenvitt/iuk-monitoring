@@ -1,0 +1,12 @@
+[Unit]
+Description=Checkmk: Agent-Daten an iuk-server senden
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# root: the agent and the container check need full access (docker socket, /proc of all processes).
+StateDirectory=checkmk-push
+ExecStart=/opt/checkmk-push/checkmk-push.sh
+TimeoutStartSec=2min
+Nice=10

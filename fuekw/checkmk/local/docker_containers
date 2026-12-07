@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Checkmk local check: one service for all containers instead of a piggyback host per container
+# (Community has no dynamic host management). CRIT if one is unhealthy, restarting, or stopped
+# although its restart policy wants it running. Containers with policy "no" (Komodo, one-shots) only count.
+command -v docker >/dev/null || exit 0
+ids=$(docker ps -aq) || { echo '2 "Docker containers" - docker ps fehlgeschlagen'; exit 0; }
+[ -n "$ids" ] || { echo '0 "Docker containers" count=0 keine Container'; exit 0; }
+bad=""
+total=0
+# shellcheck disable=SC2086 # one argument per container id
+while read -r name status health policy; do
+    total=$((total + 1))
+    if [ "$health" = unhealthy ] || [ "$status" = restarting ] ||
+        { [ "$status" != running ] && [ "$policy" != no ] && [ "$policy" != - ]; }; then
+        [ "$health" = - ] && health="" || health="/$health"
+        bad="${bad:+$bad, }${name#/} ($status$health)"
+    fi
+done < <(docker inspect --format '{{.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}} {{or .HostConfig.RestartPolicy.Name "-"}}' $ids)
+if [ -z "$bad" ]; then
+    echo "0 \"Docker containers\" count=$total $total Container, alle in Ordnung"
+else
+    echo "2 \"Docker containers\" count=$total Gestört: $bad"
+fi
