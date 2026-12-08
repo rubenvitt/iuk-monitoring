@@ -169,6 +169,15 @@ def _record(url: str, token: str, v: Volume) -> None:
         print(f"volumen: {e}", file=sys.stderr)
 
 
+def _write_volume(path: str, v: Volume, now: datetime) -> None:
+    # read by the Checkmk local check fuekw_volume (checkmk/local)
+    try:
+        save_state(path, {"period": v.period, "remaining_gb": v.remaining_gb, "total_gb": v.total_gb,
+                          "at": now.timestamp()})
+    except OSError as e:
+        print(f"volume.json: {e}", file=sys.stderr)
+
+
 def _send(url: str, text: str) -> None:
     urllib.request.urlopen(url, text.encode(), timeout=20).close()
 
@@ -180,8 +189,15 @@ def main() -> None:
     hub = os.environ["HUB_HEALTH_URL"]
     state = os.environ.get("STATE_FILE", "/var/lib/fuekw-watch/state.json")
     vol_url, vol_token = os.environ.get("VOLUMEN_URL"), os.environ.get("VOLUMEN_TOKEN")
-    record = (lambda v: _record(vol_url, vol_token, v)) if vol_url and vol_token else None
-    run_once(_fetch_pass, lambda: _check_hub(hub), lambda t: _send(ntfy, t), state, datetime.now(), record)
+    vol_file = os.path.join(os.path.dirname(state), "volume.json")
+    now = datetime.now()
+
+    def record(v: Volume) -> None:
+        _write_volume(vol_file, v, now)
+        if vol_url and vol_token:
+            _record(vol_url, vol_token, v)
+
+    run_once(_fetch_pass, lambda: _check_hub(hub), lambda t: _send(ntfy, t), state, now, record)
 
 
 if __name__ == "__main__":

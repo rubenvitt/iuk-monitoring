@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Checkmk local check: Telekom data volume, as last read by fuekw-watch (hourly)."""
+import json
+import sys
+import time
+
+PATH = "/var/lib/fuekw-watch/volume.json"
+LOW_FRACTION = 0.2  # same as fuekw-watch
+MAX_AGE = 3 * 3600
+
+
+def check(path, now):
+    try:
+        with open(path) as f:
+            v = json.load(f)
+        rem, tot, at, period = float(v["remaining_gb"]), float(v["total_gb"]), float(v["at"]), str(v["period"])
+    except FileNotFoundError:
+        return 3, "", "Noch keine Messung von fuekw-watch"
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return 3, "", f"volume.json unlesbar: {e}"
+    text = f"{rem:.2f} von {tot:g} GB übrig ({period})".replace(".", ",")
+    perf = f"remaining_gb={rem:.3f};{LOW_FRACTION * tot:.3f};0;0;{tot:g}"
+    age = now - at
+    if age > MAX_AGE:
+        return 1, perf, f"Messung veraltet ({age / 3600:.0f} h alt), zuletzt {text}"
+    if rem <= 0:
+        return 2, perf, f"Aufgebraucht, SIM gedrosselt ({period})"
+    if rem < LOW_FRACTION * tot:
+        return 1, perf, f"Unter 20 %: {text}"
+    return 0, perf, text
+
+
+if __name__ == "__main__":
+    state, perf, text = check(sys.argv[1] if len(sys.argv) > 1 else PATH, time.time())
+    print(f'{state} "FüKw Datenvolumen" {perf or "-"} {text}')
