@@ -193,5 +193,30 @@ class StateTypeTests(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text())["alerted"], ["low"])
 
 
+class VolumeCheckTests(unittest.TestCase):
+    def setUp(self):
+        import runpy  # the check has no .py suffix, so no plain import
+        self.chk = type("Check", (), runpy.run_path(str(Path(__file__).parent / "checkmk/local/fuekw_volume")))
+
+    def run_check(self, rem, age=0, now=10_000.0):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "volume.json"
+            fw._write_volume(str(p), Volume(rem, 30.0, "Dezember 2026"), datetime.fromtimestamp(now - age))
+            return self.chk.check(str(p), now)
+
+    def test_states(self):
+        self.assertEqual(self.run_check(12.5)[0], 0)
+        self.assertIn("12,50 von 30 GB", self.run_check(12.5)[2])
+        self.assertEqual(self.run_check(5.0)[0], 1)
+        self.assertEqual(self.run_check(0.0)[0], 2)
+        self.assertEqual(self.run_check(12.5, age=4 * 3600)[0], 1)
+
+    def test_missing_and_broken(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.chk.check(f"{d}/nope.json", 0)[0], 3)
+            Path(d, "bad.json").write_text("{")
+            self.assertEqual(self.chk.check(f"{d}/bad.json", 0)[0], 3)
+
+
 if __name__ == "__main__":
     unittest.main()
